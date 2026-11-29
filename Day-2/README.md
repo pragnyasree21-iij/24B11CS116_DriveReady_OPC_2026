@@ -3,27 +3,40 @@
 ## Overview
 - **Day Number**: Day 2
 - **Title**: OpenAI SDK with Groq, Tooling, Error Handling, and Resilient Conversational Bot
+- **Domain**: PageTurner Online Bookstore Management System
 - **Project Structure**: `24B11CS116_DriveReady_OPC_2026/Day-2/`
 
 ---
 
 ## Objectives
 1. Connect the standard `openai` Python SDK to Groq's high-speed inference endpoints using `base_url="https://api.groq.com/openai/v1"`.
-2. Master Python fundamentals necessary for building agents: dictionary lookups, safe querying with `.get()`, JSON serialization/deserialization, and custom function tooling (`get_price`).
+2. Master Python fundamentals necessary for building agents: dictionary lookups, safe querying with `.get()`, JSON serialization/deserialization, and custom function tooling (`get_book_price`).
 3. Implement Python exception handling (`try / except`) and custom decorators (`@log_call`) for tool instrumentation.
-4. Construct a multi-turn conversational chatbot with a rolling history window (`MAX_TURNS`), multilingual capability (English & Telugu), and robust handling of network/rate-limiting errors (`RateLimitError`, `APIConnectionError`).
+4. Construct a multi-turn conversational chatbot for **PageTurner Online Bookstore** with a rolling history window (`MAX_TURNS`), multilingual capability (English & Telugu), and robust handling of network/rate-limiting errors (`RateLimitError`, `APIConnectionError`).
 
 ---
 
 ## Topics Covered
 - **OpenAI Compatible Client**: Using `OpenAI` client pointing to Groq.
 - **System Prompts & Temperature**: Controlling hallucination vs creativity (`temperature=0.2`).
-- **Token Usage Inspection**: Reading `response.usage` (prompt tokens, completion tokens, reasoning tokens).
-- **Python Data Structures**: Dictionaries for menus, order state, JSON data exchange.
+- **Token Usage Inspection**: Reading `response.usage` (prompt tokens, completion tokens, total tokens).
+- **Python Data Structures**: Dictionaries for book catalogue, order state, JSON data exchange.
 - **Tool Building & Decorators**: Defining `@log_call` to log function inputs and return values.
 - **Conversational Windowing**: Slicing the chat history to keep the system prompt plus the last `MAX_TURNS` interactions.
 - **Multilingual Support**: Handling Telugu and English customer inquiries.
 - **Graceful Error Handling**: Catching `RateLimitError` and `APIConnectionError` with polite user fallback messages.
+
+---
+
+## Book Catalogue & Pricing
+
+| Book Title | Price (INR) |
+| :--- | :--- |
+| Python Programming | ₹550 |
+| Data Structures and Algorithms | ₹650 |
+| Artificial Intelligence | ₹750 |
+| Machine Learning | ₹800 |
+| Deep Learning | ₹900 |
 
 ---
 
@@ -58,68 +71,80 @@ Set your Groq API key:
   set GROQ_API_KEY=your_groq_api_key_here
   ```
 - **`.env` file**:
-  Add `GROQ_API_KEY=your_groq_api_key_here` to a `.env` file in the project folder.
+  ```env
+  GROQ_API_KEY=your_groq_api_key_here
+  ```
 
 ---
 
-## How to Execute
+## Execution Command
 
-Run the script:
+Run the script from the project root:
 ```bash
-py -3.12 task.py
+py -3.12 Day-2/task.py
 ```
-Or:
+Or with python:
 ```bash
-python task.py
+python Day-2/task.py
 ```
-
-*Note: In an interactive terminal, the script will prompt you with `You:` to chat live. If run without a terminal (e.g. piped or automated script), it automatically executes the notebook's sample conversation turns.*
 
 ---
 
-## Detailed Task Explanation
+## Expected Output
 
-1. **Python Tooling Fundamentals**:
-   - `MENU` dictionary mapping bakery goods to unit prices in INR.
-   - Safe `.get()` access demonstrating fallback when an item like `"donut"` is queried.
-   - JSON serialization (`json.dumps`) and deserialization (`json.loads`) of structured order records.
-   - `get_price(item, qty)` function performing input sanitization (`.lower().strip()`).
-   - Exception handling demonstration catching undefined variables safely.
-
-2. **OpenAI SDK with Groq Endpoint**:
-   - Authenticates using `GROQ_API_KEY`.
-   - Queries `openai/gpt-oss-120b` with a humorous joker persona.
-   - Queries with the strict Sweet Crumbs Bakery system prompt and inspects token consumption (`response.usage`).
-
-3. **Tool Decorator & Execution Logging**:
-   - Defines `@log_call` using `functools.wraps` to trace tool calls and return values.
-
-4. **Multi-turn Conversational Loop**:
-   - Maintains a list of message dictionaries `[{"role": ..., "content": ...}]`.
-   - Implements a window of `MAX_TURNS = 8` to avoid overflowing the context window.
-   - Catches rate limit and connection errors, providing user-friendly fallback responses.
-
----
-
-## Expected Output (from Original Notebook)
-
-### Joke Persona
-```text
-Why did the scarecrow become a stand‑up comedian?
-Because he was outstanding in his field… and finally got a *crow*d of laughs! 😄
 ```
+============================================================
+SECTION 1: Python Fundamentals - Dictionaries, JSON & Error Handling
+============================================================
 
-### Domain Assistant Response
-```text
-We need at least 24 hours’ notice for any cake, so we can’t prepare an eggless cake for this evening. Let us know your preferred flavor and we’ll have it ready for you tomorrow!
-```
+--- Book Catalogue & Safe Lookups ---
+CATALOGUE: {'python programming': 550, 'data structures and algorithms': 650, 'artificial intelligence': 750, 'machine learning': 800, 'deep learning': 900}
+CATALOGUE.get('cloud computing', 'Book not found') -> 'Book not found in catalogue'
+Sample Order: {'name': 'Ravi', 'book': 'python programming', 'qty': 2, 'edition': 'paperback'}
+Calculated Total for 2x 'python programming': Rs 1100
 
-### Multilingual Chat (Telugu & English)
-```text
-You: what are the languages your are aware of
-Bot: We understand and can reply in many languages—English, Telugu, Hindi, Spanish, French, German, Mandarin, and more. Let us know your preferred language, and we’ll chat with you in it!
-You: cupcakes unnaya
-Bot: అవును, మాకు కప్‌కేక్స్ ఉన్నాయి—ప్రతి ఒక్కటి ₹80. అన్ని కేక్‌లలా ఎగ్‌లెస్ వేరియంట్ కూడా అందుబాటులో ఉంది. దయచేసి 24 గంటల ముందుగా ఆర్డర్ ఇవ్వండి. మీరు ఏ రుచి లేదా పరిమాణం కావాలో చెప్పండి!
+--- JSON Serialization / Deserialization ---
+Serialized JSON string (json.dumps): {"name": "Ravi", "book": "python programming", "qty": 2, "edition": "paperback"}
+Deserialized dict (json.loads): {'name': 'Ravi', 'book': 'python programming', 'qty': 2, 'edition': 'paperback'}
+
+--- get_book_price() Function ---
+get_book_price_basic('deep learning', 2)         -> Rs 1800
+get_book_price_basic('Python Programming')       -> Rs 550
+
+--- Exception Handling (try / except) ---
+Caught expected exception: name 'b' is not defined ('b' is not defined)
+
+============================================================
+SECTION 2: OpenAI Client via Groq Endpoint
+============================================================
+
+--- 1. Persona Prompt: Enthusiastic Librarian ---
+Librarian Response:
+...
+
+--- 2. Domain Assistant: PageTurner Online Bookstore ---
+Assistant Response:
+We provide standard delivery in 2-3 business days, so we cannot deliver today evening. We have Deep Learning for Rs 900. Would you like to place an order?
+
+Usage Stats:
+CompletionUsage(...)
+
+============================================================
+SECTION 3: Conversational Chatbot with History & Error Handling
+============================================================
+Testing decorated get_book_price tool:
+   [log] get_book_price('python programming', 2) -> 1100
+   [log] get_book_price('deep learning', 1) -> 900
+
+Running simulated multi-turn conversation (Non-interactive mode):
+You: What technical books do you have in stock?
+Bot: We have Python Programming (Rs 550), Data Structures and Algorithms (Rs 650), Artificial Intelligence (Rs 750), Machine Learning (Rs 800), and Deep Learning (Rs 900).
+You: How much for 2 copies of Python Programming?
+Bot: Two copies of Python Programming cost Rs 1,100 (Rs 550 each).
 You: quit
-Bot: Thank you for visiting Sweet Crumbs!
+Bot: Thank you for visiting PageTurner Books!
+
+============================================================
+Day 2 tasks completed successfully.
+============================================================
 ```

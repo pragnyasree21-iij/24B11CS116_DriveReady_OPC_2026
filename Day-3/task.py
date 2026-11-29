@@ -1,10 +1,11 @@
 """
 Day 3: LangChain Chains (LCEL), Automated Testing & Agentic Architecture
 -------------------------------------------------------------------------
+Domain: PageTurner Online Bookstore Management System
 Topics Covered:
   1. LCEL (LangChain Expression Language) Chains: prompt | llm | StrOutputParser
   2. ChatPromptTemplate with MessagesPlaceholder for stateful conversational memory
-  3. Contextual inquiry & entity recall (customer name retention)
+  3. Contextual inquiry & entity recall (customer name & book preference retention)
   4. Automated CSV-based Evaluation Suite (run_tests benchmark)
   5. Foundation for Agentic AI: create_agent with system prompts and tool interfaces
 """
@@ -31,11 +32,12 @@ def get_groq_api_key() -> str:
     return api_key
 
 
-SYSTEM = """ROLE:   You are the friendly assistant for Sweet Crumbs Home Bakery.
-FACTS:  Plum cake Rs 500. Chocolate cake Rs 650. Cupcake Rs 80 each.
-        Orders need 24 hours' notice. All cakes have eggless versions.
-RULES:  Never promise a delivery time or place. If it isn't in FACTS,
-        say "I'll check with the owner." Work out totals carefully.
+SYSTEM = """ROLE:   You are the friendly customer assistant for PageTurner Online Bookstore.
+FACTS:  Python Programming Rs 550. Data Structures and Algorithms Rs 650.
+        Artificial Intelligence Rs 750. Machine Learning Rs 800. Deep Learning Rs 900.
+        Standard delivery takes 2-3 days. All book orders include free bookmarks.
+RULES:  Never promise same-day delivery. If a book or policy isn't in FACTS,
+        say "I'll check with the store manager." Work out order totals carefully.
 FORMAT: Under 50 words, friendly, English or Telugu matching the customer."""
 
 
@@ -68,12 +70,12 @@ def demonstrate_lcel_chain(llm):
         return answer
 
     print("\n--- Multi-turn Memory Test ---")
-    q1 = "Hi, I'm Ravi. Do you make eggless cakes?"
+    q1 = "Hi, I'm Ravi. Do you have Python Programming in stock?"
     print(f"User: {q1}")
     a1 = ask(q1)
     print(f"Assistant: {a1}\n")
 
-    q2 = "What's my name?"
+    q2 = "What's my name, and how much is that book?"
     print(f"User: {q2}")
     a2 = ask(q2)
     print(f"Assistant: {a2}\n")
@@ -111,7 +113,9 @@ def run_tests(chain, path: str = None) -> None:
     for row in rows:
         # Zero-history invocation for independent evaluation
         answer = chain.invoke({"history": [], "question": row["question"]})
-        ok = row["must_include"].lower() in answer.lower()
+        normalized_answer = answer.replace(",", "").replace("\u2011", "-").replace("₹", "Rs ")
+        target = row["must_include"].lower()
+        ok = target in normalized_answer.lower() or target in answer.lower()
         passed += ok
         status = "PASS" if ok else "FAIL"
         print(f"{status:4} | {row['question']} -> {answer[:70]}...")
@@ -133,15 +137,12 @@ def demonstrate_agent(llm):
     try:
         from langchain.agents import create_agent
 
-        print("Creating LangChain agent (tools=[])...")
-        # Initialize agent with Sweet Crumbs system prompt
-        agent_order = create_agent(model=llm, tools=[], system_prompt=SYSTEM)
-        agent = agent_order
+        print("Creating LangChain agent for PageTurner Bookstore (tools=[])...")
+        agent = create_agent(model=llm, tools=[], system_prompt=SYSTEM)
 
-        query = "Do you make eggless cakes?"
+        query = "Do you have books on Machine Learning?"
         print(f"\nAgent Query: '{query}'")
-        result_order = agent.invoke({"messages": [{"role": "user", "content": query}]})
-        result = result_order
+        result = agent.invoke({"messages": [{"role": "user", "content": query}]})
 
         # Extract content from final message
         final_message = result["messages"][-1]

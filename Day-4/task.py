@@ -1,12 +1,13 @@
 """
-Day 4: Agentic Tools, Pydantic Structured Output & Google Sheets / CSV Order Logging
-------------------------------------------------------------------------------------
+Day 4: Agentic Tools, Pydantic Structured Output & Bookstore Order Logging
+-------------------------------------------------------------------------
+Domain: PageTurner Online Bookstore Management System
 Topics Covered:
   1. API Key handling and environment management via python-dotenv
   2. Initializing ChatGroq with tool calling support (openai/gpt-oss-20b)
-  3. Structured Data Validation with Pydantic (Order schema with constraints)
+  3. Structured Data Validation with Pydantic (BookOrder schema with constraints)
   4. LangChain Tool creation using @tool decorator:
-     - get_price: Dynamic menu price calculation
+     - get_book_price: Dynamic book price calculation
      - is_open: Operating hours schedule lookup
      - log_order: Order validation & persistence to Worksheet (Google Sheets / CSV)
   5. Building an Autonomous Tool-Calling Agent via LangChain's create_agent
@@ -54,7 +55,7 @@ class LocalWorksheet:
         if not self.filepath.exists():
             with open(self.filepath, "w", newline="", encoding="utf-8") as f:
                 writer = csv.writer(f)
-                writer.writerow(["name", "item", "qty", "date", "eggless", "total"])
+                writer.writerow(["name", "book", "qty", "address", "hardcover", "total"])
         self.url = f"file:///{self.filepath.resolve()}"
 
     def append_row(self, row: list):
@@ -69,20 +70,18 @@ def setup_orders_worksheet():
     Attempts to initialize Google Sheets via gspread if credentials exist;
     otherwise seamlessly initializes the local CSV-backed worksheet.
     """
-    # Check if Google Service Account credentials file exists
     creds_file = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "service_account.json")
     if os.path.exists(creds_file):
         try:
             import gspread
             gc = gspread.service_account(filename=creds_file)
-            sh = gc.open("Sweet Crumbs Orders")
+            sh = gc.open("PageTurner Bookstore Orders")
             ws = sh.sheet1
             print(f"[Storage] Connected to Google Sheet: {sh.url}")
             return ws
         except Exception as e:
             print(f"[Storage] Could not connect to Google Sheet ({e}). Falling back to local storage.")
 
-    # Local storage fallback
     local_ws = LocalWorksheet(filepath=os.path.join(os.path.dirname(__file__), "orders_sheet.csv"))
     print(f"[Storage] Order logging initialized via local CSV: {local_ws.filepath}")
     return local_ws
@@ -93,13 +92,15 @@ ws = setup_orders_worksheet()
 
 
 # =====================================================================
-# 2. DOMAIN DATA & PYDANTIC ORDER SCHEMA
+# 2. DOMAIN DATA & PYDANTIC BOOKORDER SCHEMA
 # =====================================================================
 
-MENU = {
-    "plum cake": 500,
-    "chocolate cake": 650,
-    "cupcake": 80
+CATALOGUE = {
+    "python programming": 550,
+    "data structures and algorithms": 650,
+    "artificial intelligence": 750,
+    "machine learning": 800,
+    "deep learning": 900
 }
 
 HOURS = {
@@ -108,18 +109,24 @@ HOURS = {
     "wednesday": "9 am to 8 pm",
     "thursday": "9 am to 8 pm",
     "friday": "9 am to 8 pm",
-    "saturday": "9 am to 8 pm",
-    "sunday": "10 am to 6 pm"
+    "saturday": "10 am to 7 pm",
+    "sunday": "11 am to 5 pm"
 }
 
 
-class Order(BaseModel):
-    """A cake order taken from a customer's chat message."""
-    name: str = Field(description="Customer's first name")
-    item: Literal["plum cake", "chocolate cake", "cupcake"] = Field(description="Menu item")
-    qty: int = Field(description="How many", ge=1)
-    date: str = Field(description="Pickup date as the customer said it")
-    eggless: bool = Field(description="True if the customer asked for eggless")
+class BookOrder(BaseModel):
+    """A book purchase order taken from a customer's chat message."""
+    name: str = Field(description="Customer's full name")
+    book: Literal[
+        "python programming",
+        "data structures and algorithms",
+        "artificial intelligence",
+        "machine learning",
+        "deep learning"
+    ] = Field(description="Book title from catalogue")
+    qty: int = Field(description="Quantity of copies ordered", ge=1)
+    delivery_address: str = Field(description="Delivery city or shipping address")
+    hardcover: bool = Field(description="True if the customer requested hardcover edition")
 
 
 # =====================================================================
@@ -127,55 +134,61 @@ class Order(BaseModel):
 # =====================================================================
 
 @tool
-def get_price(item: str, qty: int = 1) -> str:
-    """Get the total price in rupees for a quantity of one menu item.
+def get_book_price(book: str, qty: int = 1) -> str:
+    """Get the total price in rupees for a quantity of one book title.
 
     Args:
-        item: Menu item, e.g. "plum cake", "chocolate cake" or "cupcake"
-        qty: How many the customer wants
+        book: Book title, e.g. "python programming", "machine learning", or "deep learning"
+        qty: How many copies the customer wants
     """
-    price = MENU.get(item.lower().strip())
+    price = CATALOGUE.get(book.lower().strip())
     if price is None:
-        return f"'{item}' is not on the menu. We have: {', '.join(MENU)}."
-    return f"{qty} x {item} = Rs {price * qty}"
+        return f"'{book}' is not in our catalogue. We have: {', '.join(CATALOGUE)}."
+    return f"{qty} x {book} = Rs {price * qty}"
 
 
 @tool
 def is_open(day: str) -> str:
-    """Check the bakery's opening hours for a day of the week, e.g. "sunday"."""
+    """Check the bookstore's customer support and store opening hours for a day of the week, e.g. 'sunday'."""
     hours = HOURS.get(day.lower().strip())
-    return f"Open {hours} on {day}." if hours else f"'{day}' is not a day of the week."
+    return f"Open {hours} on {day}." if hours else f"'{day}' is not a valid day of the week."
 
 
 @tool
-def log_order(name: str, item: str, qty: int, date: str, eggless: bool) -> str:
-    """Save a confirmed cake order to the Orders sheet.
-    Use only when the customer has given their name, item, quantity and pickup date."""
+def log_order(name: str, book: str, qty: int, delivery_address: str, hardcover: bool) -> str:
+    """Save a confirmed book order to the bookstore Orders sheet.
+    Use only when the customer has provided their name, book title, quantity, and delivery address."""
     try:
-        order = Order(name=name, item=item.lower().strip(), qty=qty, date=date, eggless=eggless)
+        order = BookOrder(
+            name=name,
+            book=book.lower().strip(),
+            qty=qty,
+            delivery_address=delivery_address,
+            hardcover=hardcover
+        )
     except Exception as e:
-        return f"Could not save the order: {e}. Ask the customer to correct it."
-    total = MENU[order.item] * order.qty
+        return f"Could not save the order: {e}. Ask the customer to clarify or correct it."
+    total = CATALOGUE[order.book] * order.qty
     ws.append_row([
         order.name,
-        order.item,
+        order.book,
         order.qty,
-        order.date,
-        "yes" if order.eggless else "no",
+        order.delivery_address,
+        "yes" if order.hardcover else "no",
         total
     ])
-    return f"Saved: {order.qty} x {order.item} for {order.name} on {order.date}, Rs {total}."
+    return f"Saved: {order.qty} x '{order.book}' for {order.name} to {order.delivery_address}, Rs {total}."
 
 
 # =====================================================================
 # 4. SYSTEM PROMPT & AGENT INITIALIZATION
 # =====================================================================
 
-SYSTEM = """ROLE:   You are the friendly order assistant for Sweet Crumbs Home Bakery.
-FACTS:  Orders need 24 hours' notice. All cakes have eggless versions.
-RULES:  Always use get_price for prices and is_open for timings; never guess them.
-        Before log_order, make sure you have name, item, quantity and pickup date; ask if missing.
-        After saving, read the order back with the total.
+SYSTEM = """ROLE:   You are the friendly order assistant for PageTurner Online Bookstore.
+FACTS:  Standard shipping takes 2-3 business days. All orders include collectible bookmarks.
+RULES:  Always use get_book_price for book prices and is_open for timings; never guess them.
+        Before log_order, make sure you have customer name, book title, quantity, and delivery address; ask if missing.
+        After saving the order, read the order details back with the total.
 FORMAT: Under 60 words, friendly, English or Telugu matching the customer."""
 
 
@@ -202,7 +215,7 @@ def main():
             groq_api_key=api_key
         )
 
-        tools = [get_price, is_open, log_order]
+        tools = [get_book_price, is_open, log_order]
         print(f"Registered tools: {[t.name for t in tools]}")
 
         # Create LangChain Agent
@@ -230,14 +243,14 @@ def main():
 
         # Interaction 1: Timings and Price inquiry
         print("\n" + "-" * 50)
-        query_1 = "Are you open on Sunday? How much are 2 chocolate cakes?"
+        query_1 = "Are you open on Sunday? How much are 2 copies of Deep Learning?"
         print(f"Customer: {query_1}")
         response_1 = chat(query_1)
         print(f"Assistant: {response_1}")
 
         # Interaction 2: Booking an order with validation & logging
         print("\n" + "-" * 50)
-        query_2 = "I'm Ravi. Please book 2 eggless chocolate cakes for 24 Dec."
+        query_2 = "I'm Ravi. Please order 2 hardcover copies of Deep Learning to Hyderabad."
         print(f"Customer: {query_2}")
         response_2 = chat(query_2)
         print(f"Assistant: {response_2}")

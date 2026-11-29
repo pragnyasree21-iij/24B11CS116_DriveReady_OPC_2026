@@ -3,23 +3,24 @@
 ## Overview
 - **Day Number**: Day 5
 - **Title**: ChromaDB Vector Store, Semantic Search (RAG Tool), and Checkpointed Conversational Memory
+- **Domain**: PageTurner Online Bookstore Management System
 - **Project Structure**: `24B11CS116_DriveReady_OPC_2026/Day-5/`
 
 ---
 
 ## Objectives
 1. Implement local, embedded vector storage using ChromaDB (`chromadb.Client`).
-2. Store and index domain FAQ and policy knowledge documents for semantic retrieval.
+2. Store and index bookstore policy, shipping, returns, and service knowledge documents for semantic retrieval.
 3. Construct a Retrieval-Augmented Generation (RAG) tool (`@tool search_faq`) enabling the agent to query the vector database dynamically.
 4. Integrate state persistence and multi-turn conversational memory via LangGraph's `InMemorySaver` checkpointer.
-5. Demonstrate multi-threaded conversational isolation, ensuring different user sessions (`thread_id="ravi"` vs `thread_id="sravani"`) do not leak context while retaining history within each thread.
+5. Demonstrate multi-threaded conversational isolation, ensuring different customer sessions (`thread_id="ravi"` vs `thread_id="sravani"`) do not leak context while retaining history within each thread.
 
 ---
 
 ## Topics Covered
 - **Vector Database Fundamentals**:
   - Creating in-memory collections with ChromaDB (`client.get_or_create_collection`).
-  - Indexing structured FAQs (`faq.upsert(ids=..., documents=...)`).
+  - Indexing structured bookstore policies (`faq.upsert(ids=..., documents=...)`).
   - Direct vector query search (`faq.query(query_texts=[...], n_results=...)`).
 - **RAG Tool Design (`search_faq`)**:
   - Encapsulating semantic retrieval within a LangChain `@tool`.
@@ -28,8 +29,25 @@
   - Using `InMemorySaver` for thread-level state storage.
   - Parameterizing invocations with `{"configurable": {"thread_id": thread_id}}`.
 - **Memory Recall & Thread Isolation**:
-  - Recalling customer identity and past constraints within a thread.
+  - Recalling customer identity and past book orders within a thread.
   - Keeping multiple client conversations strictly isolated.
+
+---
+
+## Bookstore Policy Knowledge Base (12 Topics)
+
+1. **Shipping**: Free shipping on orders above ₹1,000. Standard delivery ₹50 (2-3 business days).
+2. **Payment**: UPI, credit/debit cards, net banking, Cash on Delivery (COD under ₹2,000).
+3. **Returns**: 7-day return/replacement window for undamaged books in original condition.
+4. **Pre-orders**: Advance booking (20% advance) for upcoming technical editions.
+5. **eBooks**: Instant PDF/ePub delivery via email upon payment.
+6. **Discounts**: 10% student discount, 15% institutional bulk discount (10+ books).
+7. **Packaging**: Weatherproof, bubble-wrapped protective cardboard boxes.
+8. **Bookmarks**: Free designer collectible bookmark with every book purchase.
+9. **Condition**: 100% brand new, authentic publisher editions (no pirated or used copies).
+10. **International**: Global shipping via DHL/FedEx with calculated freight.
+11. **Cancellation**: Free cancellation prior to dispatch (within 12 hours).
+12. **Store Timings**: Customer support open Mon-Sat 9 am to 8 pm, Sun 11 am to 5 pm.
 
 ---
 
@@ -88,30 +106,6 @@ python Day-5/task.py
 
 ---
 
-## Implementation Details
-
-### 1. ChromaDB Vector Knowledge Base
-Twelve operational facts are indexed into collection `sweet_crumbs_faq`:
-- Delivery boundaries, charges, and free delivery thresholds.
-- Payment methods and advance payment policies.
-- Cancellation and refund conditions.
-- Custom/photo cake lead times (48 hours).
-- Eggless options, allergen information (nuts/fruits), storage instructions, and candle/message policies.
-
-### 2. RAG Tool (`search_faq`)
-```python
-@tool
-def search_faq(question: str) -> str:
-    results = faq_collection.query(query_texts=[question], n_results=3)
-    return "\n".join(results["documents"][0])
-```
-
-### 3. Checkpointed Agent Memory
-- Compiled via `create_agent(model=llm, tools=[get_price, is_open, log_order, search_faq], system_prompt=SYSTEM, checkpointer=InMemorySaver())`.
-- Invocations specify `thread_id` to maintain independent conversational histories.
-
----
-
 ## Expected Output
 
 ```
@@ -120,12 +114,12 @@ DAY 5: Vector DB (ChromaDB), RAG Tool & Checkpointed Memory
 ============================================================
 
 --- ChromaDB Knowledge Base Initialization ---
-Total facts stored: 12
-Testing direct ChromaDB vector search for: 'Can you send the cake to my house?'
-Top Matched Policy: ['We deliver within 5 km of the bakery. Delivery is Rs 50, free for orders above Rs 1,000.', ...]
+Total bookstore policy facts stored: 12
+Testing direct ChromaDB vector search for: 'Do you deliver books to my home address?'
+Top Matched Policy: ['We offer free shipping on all book orders above Rs 1,000...', ...]
 
 --- Initializing ChatGroq (openai/gpt-oss-20b) ---
-Registered Agent Tools: ['get_price', 'is_open', 'log_order', 'search_faq']
+Registered Agent Tools: ['get_book_price', 'is_open', 'log_order', 'search_faq']
 [Agent Ready] Compiled LangChain Agent with InMemorySaver Checkpointer.
 
 ============================================================
@@ -133,20 +127,20 @@ RUNNING MULTI-THREAD CONVERSATIONS (Memory + RAG)
 ============================================================
 
 [Thread: 'ravi']
-Customer: Hi, I'm Ravi. Do you deliver? My order is about Rs 1,300.
-Assistant: Hello Ravi! Yes, we deliver within 5 km of the bakery. Since your order is above Rs 1,000, delivery is completely free!
+Customer: Hi, I'm Ravi. Do you offer free shipping? My book order is about Rs 1,200.
+Assistant: Hello Ravi! Yes, we offer free shipping on all book orders above Rs 1,000. Since your order is Rs 1,200, your delivery is completely free!
 
 [Thread: 'ravi']
-Customer: Does the plum cake have nuts?
-Assistant: Yes, our plum cake contains nuts and dried fruit. Our chocolate cake and cupcakes are nut-free.
+Customer: What is your return policy if the book is damaged?
+Assistant: Books can be returned or exchanged within 7 days of delivery if they are undamaged and in their original condition.
 
 [Thread: 'sravani' (Separate Isolated Session)]
-Customer: Can I cancel tomorrow morning if I pick up tomorrow evening?
-Assistant: Cancellation is free up to 12 hours before pickup. If it is within 12 hours, the advance payment cannot be refunded.
+Customer: Can I cancel my order before it ships?
+Assistant: Yes, you can cancel your order free of charge before dispatch, as long as it is within 12 hours of placing the order.
 
 [Thread: 'ravi' (Verifying Thread Memory Recall)]
-Customer: What's my name, and will I pay for delivery?
-Assistant: Your name is Ravi, and no, you won't pay for delivery because orders over Rs 1,000 qualify for free delivery!
+Customer: What's my name, and will I pay for shipping?
+Assistant: Your name is Ravi, and no, you will not pay for shipping because your order is over Rs 1,000!
 
 ============================================================
 Day 5 tasks completed successfully.
